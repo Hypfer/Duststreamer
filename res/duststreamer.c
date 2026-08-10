@@ -8,16 +8,12 @@
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
  */
- 
+
 #include <glib.h>
 #include <glib-unix.h>
 #include <gst/gst.h>
 #include <signal.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <sys/time.h>
 #include <sys/resource.h>
 
 #ifndef DUSTSTREAMER_VERSION
@@ -108,10 +104,10 @@ on_source_caps(GstPad *pad G_GNUC_UNUSED, GstPadProbeInfo *info, gpointer user_d
 
                 gst_structure_get_fraction(s, "framerate", &fps_num, &fps_den);
                 double actual_fps = (fps_den > 0) ? ((double)fps_num / fps_den) : 0.0;
-                
+
                 g_printerr("duststreamer: [SOURCE] camera resolution: %dx%d @ %.2f fps (format: %s)\n",
                            width, height, actual_fps, format ? format : "unknown");
-                g_printerr("duststreamer: [TARGET] stream resolution: %dx%d @ %d fps\n", 
+                g_printerr("duststreamer: [TARGET] stream resolution: %dx%d @ %d fps\n",
                            opt_width, opt_height, opt_framerate);
 
                 double src_ar = (double)width / (double)height;
@@ -120,7 +116,7 @@ on_source_caps(GstPad *pad G_GNUC_UNUSED, GstPadProbeInfo *info, gpointer user_d
 
                 if (diff < -0.05 || diff > 0.05) {
                     g_printerr("duststreamer: WARNING: Aspect ratio mismatch!\n"
-                               "            Camera is %.2f:1 but Target is %.2f:1.\n", 
+                               "            Camera is %.2f:1 but Target is %.2f:1.\n",
                                src_ar, target_ar);
                 }
 
