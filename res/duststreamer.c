@@ -195,6 +195,22 @@ on_application_message(GstBus *bus G_GNUC_UNUSED, GstMessage *msg, gpointer user
     g_main_loop_quit(ctx->loop);
 }
 
+/* Rejects values that would break gst-launch syntax (or silently change
+ * pipeline meaning) if interpolated unescaped into a launch string. */
+static gboolean
+is_safe_for_launch_syntax(const gchar *value)
+{
+    if (!value || value[0] == '\0') {
+        return FALSE;
+    }
+    for (const gchar *p = value; *p; p++) {
+        if (g_ascii_isspace(*p) || *p == '!' || *p == '"' || *p == '\'' || *p == '\\') {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -235,22 +251,6 @@ main(int argc, char **argv)
         }
     }
 
-    if (!platform_known || !opt_device || opt_device[0] == '\0' ||
-        opt_width <= 0 || opt_height <= 0 || opt_framerate <= 0 || opt_bitrate <= 0) {
-        if (!opt_platform) {
-            g_printerr("duststreamer: --platform is required\n");
-        } else if (!platform_known) {
-            g_printerr("duststreamer: unknown platform '%s'\n", opt_platform);
-        } else {
-            g_printerr("duststreamer: missing required option(s)\n");
-        }
-        gchar *help = g_option_context_get_help(context, TRUE, NULL);
-        g_printerr("%s", help);
-        g_free(help);
-        g_option_context_free(context);
-        return 1;
-    }
-
     static const gint valid_mpeg1_fps[] = { 24, 25, 30, 50, 60 };
     gboolean fps_ok = FALSE;
     for (gsize i = 0; i < G_N_ELEMENTS(valid_mpeg1_fps); i++) {
@@ -259,9 +259,36 @@ main(int argc, char **argv)
             break;
         }
     }
-    if (!fps_ok) {
-        g_printerr("duststreamer: invalid framerate %d: MPEG-1 supports 24, 25, 30, 50 or 60 fps\n",
-                   opt_framerate);
+
+    const gchar *usage_error = NULL;
+    if (!opt_platform) {
+        usage_error = "--platform is required";
+    } else if (!platform_known) {
+        /* reported below via the "unknown platform" branch, so the value can be included */
+    } else if (!is_safe_for_launch_syntax(opt_device)) {
+        usage_error = "--device is required and must not contain whitespace or ! \" ' \\ characters";
+    } else if (opt_width <= 0 || opt_height <= 0) {
+        usage_error = "--width and --height are required and must be positive";
+    } else if (opt_bitrate <= 0) {
+        usage_error = "--bitrate is required and must be positive";
+    } else if (!fps_ok) {
+        usage_error = "--framerate must be one of 24, 25, 30, 50 or 60 (MPEG-1 constraint)";
+    } else if (opt_host && !is_safe_for_launch_syntax(opt_host)) {
+        usage_error = "--host must not contain whitespace or ! \" ' \\ characters";
+    } else if (opt_port_ts <= 0 || opt_port_ts > 65535) {
+        usage_error = "--port-ts must be between 1 and 65535";
+    }
+
+    if (usage_error || !platform_known) {
+        if (usage_error) {
+            g_printerr("duststreamer: %s\n", usage_error);
+        } else {
+            g_printerr("duststreamer: unknown platform '%s'\n", opt_platform);
+        }
+        gchar *help = g_option_context_get_help(context, TRUE, NULL);
+        g_printerr("%s", help);
+        g_free(help);
+        g_option_context_free(context);
         return 1;
     }
 
