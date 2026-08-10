@@ -131,7 +131,15 @@ on_source_caps(GstPad *pad G_GNUC_UNUSED, GstPadProbeInfo *info, gpointer user_d
     return GST_PAD_PROBE_OK;
 }
 
-static gboolean
+/* on_error/on_eos don't quit the main loop directly: they post an
+ * application message and let on_application_message quit it, so the quit
+ * happens after any other bus messages already queued ahead of it. */
+typedef struct {
+    GMainLoop *loop;
+    int *ret;
+} QuitContext;
+
+static void
 on_error(GstBus *bus G_GNUC_UNUSED, GstMessage *msg, gpointer data)
 {
     GError *err = NULL;
@@ -147,8 +155,7 @@ on_error(GstBus *bus G_GNUC_UNUSED, GstMessage *msg, gpointer data)
 
     gst_element_post_message(pipeline,
         gst_message_new_application(GST_OBJECT(pipeline),
-            gst_structure_new_empty("duststreamer-quit")));
-    return TRUE;
+            gst_structure_new("duststreamer-quit", "error", G_TYPE_BOOLEAN, TRUE, NULL)));
 }
 
 static void
@@ -159,8 +166,8 @@ on_state_changed(GstBus *bus G_GNUC_UNUSED, GstMessage *msg, gpointer data)
     if (GST_MESSAGE_SRC(msg) != GST_OBJECT(pipeline))
         return;
 
-    GstState old, new_state;
-    gst_message_parse_state_changed(msg, &old, &new_state, NULL);
+    GstState new_state;
+    gst_message_parse_state_changed(msg, NULL, &new_state, NULL);
     if (new_state == GST_STATE_PLAYING) {
         g_print("PLAYING\n");
     }
@@ -174,6 +181,18 @@ on_eos(GstBus *bus G_GNUC_UNUSED, GstMessage *msg G_GNUC_UNUSED, gpointer data)
     gst_element_post_message(pipeline,
         gst_message_new_application(GST_OBJECT(pipeline),
             gst_structure_new_empty("duststreamer-quit")));
+}
+
+static void
+on_application_message(GstBus *bus G_GNUC_UNUSED, GstMessage *msg, gpointer user_data)
+{
+    QuitContext *ctx = user_data;
+    const GstStructure *s = gst_message_get_structure(msg);
+
+    if (s && gst_structure_has_field(s, "error")) {
+        *ctx->ret = 1;
+    }
+    g_main_loop_quit(ctx->loop);
 }
 
 int
@@ -305,6 +324,7 @@ main(int argc, char **argv)
     }
 
     loop = g_main_loop_new(NULL, FALSE);
+    QuitContext quit_ctx = { .loop = loop, .ret = &ret };
 
     g_unix_signal_add(SIGINT, on_terminate_signal, loop);
     g_unix_signal_add(SIGTERM, on_terminate_signal, loop);
@@ -314,8 +334,7 @@ main(int argc, char **argv)
     g_signal_connect(bus, "message::error", G_CALLBACK(on_error), pipeline);
     g_signal_connect(bus, "message::state-changed", G_CALLBACK(on_state_changed), pipeline);
     g_signal_connect(bus, "message::eos", G_CALLBACK(on_eos), pipeline);
-    g_signal_connect_swapped(bus, "message::application",
-        G_CALLBACK(g_main_loop_quit), loop);
+    g_signal_connect(bus, "message::application", G_CALLBACK(on_application_message), &quit_ctx);
 
     if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         g_printerr("duststreamer: failed to set pipeline to PLAYING\n");
@@ -324,7 +343,7 @@ main(int argc, char **argv)
     }
 
     g_main_loop_run(loop);
-    g_printerr("duststreamer: pipeline stopped\n");
+    g_printerr("duststreamer: pipeline stopped (exit code %d)\n", ret);
 
 out:
     if (pipeline) {
