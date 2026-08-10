@@ -24,17 +24,17 @@
 #define DUSTSTREAMER_VERSION "unknown"
 #endif
 
+/* dustsrc: custom source element for Allwinner SoCs
+ * v4l2src: standard V4L2 capture */
 typedef enum {
-    PLATFORM_INVALID = 0,
-    PLATFORM_DREAME_MR813,
-    PLATFORM_DREAME_MR536,
-    PLATFORM_MIDEA_RK3566,
-} Platform;
+    SOURCE_DUSTSRC,
+    SOURCE_V4L2SRC,
+} CameraSource;
 
-static const struct { const gchar *name; Platform platform; } platform_table[] = {
-    { "dreame_mr813",  PLATFORM_DREAME_MR813  },
-    { "dreame_mr536",  PLATFORM_DREAME_MR536  },
-    { "midea_rk3566",  PLATFORM_MIDEA_RK3566  },
+static const struct { const gchar *name; CameraSource source; } platform_table[] = {
+    { "dreame_mr813",  SOURCE_DUSTSRC },
+    { "dreame_mr536",  SOURCE_DUSTSRC },
+    { "midea_rk3566",  SOURCE_V4L2SRC },
 };
 
 static gboolean opt_version = FALSE;
@@ -176,7 +176,8 @@ main(int argc, char **argv)
     GError *error = NULL;
     GOptionContext *context = NULL;
     int ret = 0;
-    Platform platform = PLATFORM_INVALID;
+    gboolean platform_known = FALSE;
+    CameraSource source = SOURCE_V4L2SRC;
 
     signal(SIGPIPE, SIG_IGN);
 
@@ -200,16 +201,17 @@ main(int argc, char **argv)
 
     for (gsize i = 0; i < G_N_ELEMENTS(platform_table); i++) {
         if (g_strcmp0(opt_platform, platform_table[i].name) == 0) {
-            platform = platform_table[i].platform;
+            platform_known = TRUE;
+            source = platform_table[i].source;
             break;
         }
     }
 
-    if (platform == PLATFORM_INVALID || !opt_device || opt_device[0] == '\0' ||
+    if (!platform_known || !opt_device || opt_device[0] == '\0' ||
         opt_width <= 0 || opt_height <= 0 || opt_framerate <= 0 || opt_bitrate <= 0) {
         if (!opt_platform) {
             g_printerr("duststreamer: --platform is required\n");
-        } else if (platform == PLATFORM_INVALID) {
+        } else if (!platform_known) {
             g_printerr("duststreamer: unknown platform '%s'\n", opt_platform);
         } else {
             g_printerr("duststreamer: missing required option(s)\n");
@@ -247,7 +249,7 @@ main(int argc, char **argv)
 
     gchar *launch_str = NULL;
 
-    if (platform == PLATFORM_DREAME_MR813 || platform == PLATFORM_DREAME_MR536) {
+    if (source == SOURCE_DUSTSRC) {
         g_printerr("duststreamer: platform %s -> source element: dustsrc (device: %s)\n",
                    opt_platform, opt_device);
         launch_str = g_strdup_printf(
@@ -262,7 +264,7 @@ main(int argc, char **argv)
             "udpsink host=%s port=%d sync=false",
             opt_device, opt_width, opt_height, opt_framerate,
             opt_framerate, opt_bitrate, opt_host, opt_port_ts);
-    } else {  /* PLATFORM_MIDEA_RK3566 */
+    } else {  /* SOURCE_V4L2SRC */
         g_printerr("duststreamer: platform %s -> source element: v4l2src (device: %s)\n",
                    opt_platform, opt_device);
         launch_str = g_strdup_printf(
