@@ -24,6 +24,15 @@
 #define DUSTSTREAMER_VERSION "unknown"
 #endif
 
+/* Same for every source: only the capture element differs above this. */
+#define PIPELINE_TAIL \
+    "videorate ! " \
+    "video/x-raw,framerate=%d/1 ! " \
+    "avenc_mpeg1video bitrate=%d ! " \
+    "mpegtsmux alignment=7 ! " \
+    "queue name=q_sink ! " \
+    "udpsink host=%s port=%d sync=false"
+
 /* dustsrc: custom source element for Allwinner SoCs
  * v4l2src: standard V4L2 capture */
 typedef enum {
@@ -256,12 +265,7 @@ main(int argc, char **argv)
             "dustsrc name=cam_src device=%s capture-width=%d capture-height=%d capture-framerate=%d/1 ! "
             "queue name=q_src leaky=downstream max-size-buffers=2 ! "
             "videoconvert ! "
-            "videorate ! "
-            "video/x-raw,framerate=%d/1 ! "
-            "avenc_mpeg1video bitrate=%d ! "
-            "mpegtsmux alignment=7 ! "
-            "queue name=q_sink ! "
-            "udpsink host=%s port=%d sync=false",
+            PIPELINE_TAIL,
             opt_device, opt_width, opt_height, opt_framerate,
             opt_framerate, opt_bitrate, opt_host, opt_port_ts);
     } else {  /* SOURCE_V4L2SRC */
@@ -272,12 +276,7 @@ main(int argc, char **argv)
             "videoscale ! "
             "video/x-raw,format=I420,width=%d,height=%d ! "
             "queue name=q_src leaky=downstream max-size-buffers=2 ! "
-            "videorate ! "
-            "video/x-raw,framerate=%d/1 ! "
-            "avenc_mpeg1video bitrate=%d ! "
-            "mpegtsmux alignment=7 ! "
-            "queue name=q_sink ! "
-            "udpsink host=%s port=%d sync=false",
+            PIPELINE_TAIL,
             opt_device, opt_width, opt_height,
             opt_framerate, opt_bitrate, opt_host, opt_port_ts);
     }
