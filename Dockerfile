@@ -92,8 +92,8 @@ RUN meson install -C build
 RUN file /root/gstreamer/build/duststreamer/duststreamer
 RUN cp /root/gstreamer/build/duststreamer/duststreamer /root/duststreamer
 RUN aarch64-linux-gnu-strip /root/duststreamer
-RUN upx --lzma --best /root/duststreamer || echo "UPX failed, keeping unstripped binary"
-RUN ldd /root/duststreamer 2>&1 | grep -i "not a dynamic executable" || true
+RUN upx --lzma --best /root/duststreamer || echo "UPX failed, shipping the stripped but uncompressed binary"
+RUN ldd /root/duststreamer 2>&1 | grep -i "not a dynamic executable"
 
 FROM scratch
 COPY --from=builder /root/duststreamer /duststreamer
