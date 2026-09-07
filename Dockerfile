@@ -11,7 +11,7 @@ RUN apt-get update && \
 
 RUN pip3 install --break-system-packages 'meson>=1.4.0' ninja
 
-ARG ZIG_VERSION=0.16.0
+ARG ZIG_VERSION=0.14.1
 RUN curl -L "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz && \
     tar -xf /tmp/zig.tar.xz -C /opt && \
     ln -s "/opt/zig-x86_64-linux-${ZIG_VERSION}" /opt/zig && \
